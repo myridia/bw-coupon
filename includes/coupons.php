@@ -22,10 +22,11 @@ if ( ! defined( 'ABSPATH' ) )
 function bwc_get_coupons_user( $user_id )
 {
   global $wpdb;
+  $user_id = absint( $user_id );
   if ( ! $user_id ):
 		return;
   endif;
-  return $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}bwc LEFT JOIN {$wpdb->prefix}posts ON {$wpdb->prefix}bwc.id_coupon =  {$wpdb->prefix}posts.ID WHERE id_user={$user_id} ORDER BY id_coupon DESC" );
+  return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}bwc LEFT JOIN {$wpdb->posts} ON {$wpdb->prefix}bwc.id_coupon = {$wpdb->posts}.ID WHERE id_user=%d ORDER BY id_coupon DESC", $user_id ) );
 }
 
 
@@ -54,10 +55,11 @@ function bwc_get_product_reference_coupon( $id_coupon )
 function bwc_check_order_coupons( $order_id )
 {
   global $wpdb;
+  $order_id = absint( $order_id );
   if ( !$order_id || !$wpdb ):
     return;
   endif;
-  return $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}bwc WHERE id_order=" . $order_id );
+  return $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}bwc WHERE id_order=%d", $order_id ) );
 }
 
 
@@ -70,11 +72,12 @@ function bwc_check_order_coupons( $order_id )
 function bwc_get_coupon( $coupon_id )
 {
   global $wpdb;
+  $coupon_id = absint( $coupon_id );
   if ( !$coupon_id || !$wpdb ):
     return;
   endif;
-  $r =  $wpdb->get_results( "SELECT * FROM {$wpdb->prefix}bwc WHERE id_coupon=" . $coupon_id . " LIMIT 1");
-  return reset($r);
+  $r =  $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}bwc WHERE id_coupon=%d LIMIT 1", $coupon_id ) );
+  return $r ? reset($r) : null;
 }
 
 
@@ -87,11 +90,11 @@ function bwc_get_coupon( $coupon_id )
 function bwc_update_send_by_email( $coupon_id )
 {
   global $wpdb;
+  $coupon_id = absint( $coupon_id );
   if ( !$coupon_id || !$wpdb ):
     return;
   endif;
-  $sql = "UPDATE {$wpdb->prefix}bwc SET send_by_email = send_by_email+1, send_date = CURRENT_TIMESTAMP  WHERE id_coupon=\"{$coupon_id}\"";
-  $r =  $wpdb->query($sql);
+  $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}bwc SET send_by_email = send_by_email+1, send_date = CURRENT_TIMESTAMP WHERE id_coupon=%d", $coupon_id ) );
   return TRUE;
 }
 
@@ -103,13 +106,18 @@ function bwc_update_send_by_email( $coupon_id )
  */
 function bwc_process_coupons_generation( $order_id )
 {
-  if ( isset( $order_id ) ):
-    $post_ids = array_map( 'intval', array( $order_id ) );
-  endif;
-  if ( empty( $post_ids ) ):
+  $order_id = absint( $order_id );
+  if ( ! $order_id ):
     return;
   endif;
-  return bwc_register_coupons( $post_ids );
+  $lock = 'bwc_gen_' . $order_id;
+  if ( get_transient( $lock ) ):
+    return;
+  endif;
+  set_transient( $lock, 1, 60 );
+  $result = bwc_register_coupons( array( $order_id ) );
+  delete_transient( $lock );
+  return $result;
 }
 
 
@@ -123,15 +131,17 @@ function bwc_process_coupons_generation( $order_id )
 function bwc_coupon_fulfilled($order_id,$order_line_id,$qty)
 {
   global $wpdb;    
-  $sql = "
-  SELECT count(m.post_id) AS c 
-  FROM `wp_postmeta` AS m
-  LEFT JOIN wp_posts  AS p
-  ON m.post_id =  p.id 
+  $sql = $wpdb->prepare(
+    "SELECT count(m.post_id) AS c
+  FROM {$wpdb->postmeta} AS m
+  LEFT JOIN {$wpdb->posts}  AS p
+  ON m.post_id =  p.id
   WHERE m.meta_key IN ('order_id','order_line_id')
-  AND m.meta_value IN ('{$order_id}','{$order_line_id}')
-  AND p.post_type = 'shop_coupon'
-  ";
+  AND m.meta_value IN (%s,%s)
+  AND p.post_type = 'shop_coupon'",
+    (string) $order_id,
+    (string) $order_line_id
+  );
 
   $r = $wpdb->get_var($sql);
   if($r == (2 * $qty)):

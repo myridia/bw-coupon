@@ -125,10 +125,12 @@ function bwc_render_columns( $column )
 	if ( ! empty( $coupons_generated ) ):
       echo '<ul>';
 	  foreach ( $coupons_generated as $coupon ):
+        $cid = absint( $coupon->id_coupon );
    	    $preview = '<a title="preview PDF" onclick="return false;" href="javascript:" class="bwc_preview_pdf" ></a>';
-        $id = '<a title="Coupon details" href="' . get_edit_post_link( $coupon->id_coupon ) . '">ID:' . $coupon->id_coupon . '</a>';
-   	    $email = '<a title="email PDF" onclick="return false;" class="bwc_email_pdf" href="'.admin_url( "admin.php?page=bwc_options_page&coupon_id={$coupon->id_coupon}" ).'"></a>';
-        echo '<li data-coupon="'. $coupon->id_coupon .'" data-domain="'. get_home_url() .'">'. $id . $preview . $email. '</li>';
+        $id = '<a title="Coupon details" href="' . esc_url( get_edit_post_link( $cid ) ) . '">ID:' . esc_html( (string) $cid ) . '</a>';
+        $send_url = wp_nonce_url( admin_url( "admin.php?page=bwc_options_page&coupon_id={$cid}" ), 'bwc_send_coupon_' . $cid );
+   	    $email = '<a title="email PDF" onclick="return false;" class="bwc_email_pdf" href="'. esc_url( $send_url ) .'"></a>';
+        echo '<li data-coupon="'. esc_attr( (string) $cid ) .'" data-domain="'. esc_attr( get_home_url() ) .'">'. $id . $preview . $email. '</li>';
       endforeach;
       echo "<ul>";
     else:
@@ -253,7 +255,10 @@ add_action( 'delete_post', 'bwc_coupon_delete' );
 function bwc_user_delete( $user_id )
 {
   global $wpdb;
-  $wpdb->query( "DELETE FROM `{$wpdb->prefix}bwc` WHERE id_user = {$user_id}" );
+  $user_id = absint( $user_id );
+  if ( $user_id ) {
+    $wpdb->query( $wpdb->prepare( "DELETE FROM `{$wpdb->prefix}bwc` WHERE id_user = %d", $user_id ) );
+  }
 }
 
 
@@ -267,15 +272,15 @@ add_action( 'edit_post', 'bwc_order_update' );
 function bwc_order_update( $post_id )
 {
   global $post, $wpdb;
+  $post_id = absint( $post_id );
   if ( ! empty( $_POST ) && ! empty( $post ) ):
-    if ( $post->post_type == 'shop_order' ):
-	  $customer = isset( $_POST['customer_user'] ) ? sanitize_text_field( $_POST['customer_user'] ) : NULL;
-	  if ( empty( $customer )  || $customer < 1):
-	    $user_order = 'NULL';
+    if ( $post->post_type == 'shop_order' && current_user_can( 'edit_shop_order', $post_id ) ):
+	  $customer = isset( $_POST['customer_user'] ) ? absint( $_POST['customer_user'] ) : 0;
+	  if ( $customer < 1 ):
+	    $wpdb->query( $wpdb->prepare( "UPDATE `{$wpdb->prefix}bwc` SET id_user = NULL WHERE id_order = %d", $post_id ) );
 	  else:
-	    $user_order = $customer;
+	    $wpdb->query( $wpdb->prepare( "UPDATE `{$wpdb->prefix}bwc` SET id_user = %d WHERE id_order = %d", $customer, $post_id ) );
 	  endif;
-	  $wpdb->query( "UPDATE `{$wpdb->prefix}bwc` SET id_user = {$user_order} WHERE id_order = {$post_id}" );
      endif;
    endif;
 }
@@ -290,24 +295,27 @@ function bwc_coupon_delete( $post_id )
 {
   global $wpdb;
   $wpdb->hide_errors();
-  require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+  $post_id = absint( $post_id );
 
   if ( ! empty( $post_id ) ):
     // Remove PDFs.
-	$code = $wpdb->get_results( "SELECT post_title FROM {$wpdb->prefix}posts WHERE ID={$post_id}" );
+    $upload_dir = wp_upload_dir();
+    $pathupload = $upload_dir['basedir'] . '/bwc';
+	$code = $wpdb->get_row( $wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID=%d", $post_id ) );
 	if ( ! empty( $code ) ):
-	  $code       = reset( $code );
 	  $code       = $code->post_title;
-	  $upload_dir = wp_upload_dir();
-	  $pathupload = $upload_dir['basedir'] . '/bwc';
 	  $file       = $pathupload . '/' . $code . '.pdf';
 	  if ( is_file( $file ) ):
 	    unlink( $file );
 	  endif;
 	endif;
+    $cached = $pathupload . '/coupon-' . $post_id . '.pdf';
+    if ( is_file( $cached ) ):
+      unlink( $cached );
+    endif;
 
 		// Remove relationships db on removing post.
-	$wpdb->query( "DELETE FROM `{$wpdb->prefix}bwc` WHERE id_coupon = {$post_id} OR id_order = {$post_id}" );
+	$wpdb->query( $wpdb->prepare( "DELETE FROM `{$wpdb->prefix}bwc` WHERE id_coupon = %d OR id_order = %d", $post_id, $post_id ) );
 	endif;
 }
 
@@ -550,12 +558,6 @@ function bwc_woocommerce_auto_complete_order( $order_id )
 	}
 
 	if ( $status_transform == $status_order ):
-	  $post_ids = array_map( 'intval', array( $order_id ) );
-
-	  if ( empty( $post_ids ) ):
-	    return;
-	  endif;
-
-	  return bwc_register_coupons( $post_ids );
+	  return bwc_process_coupons_generation( $order_id );
 	endif;
 }

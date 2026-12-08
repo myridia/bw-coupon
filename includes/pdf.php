@@ -245,40 +245,4 @@ function bwc_parse_html($product_id,$coupon_id)
 }
 
 
-/**
- * Helper function to save pdfs
- *
- * @param string $body Body html to generate PDF.
- * @param string $pdf_name PDF Filename.
- */
-function bwc_generate_pdf( $body, $pdf_name ) {
-	$filename   = $pdf_name . '.pdf';
-	$upload_dir = wp_upload_dir();
-	$pathupload = $upload_dir['basedir'] . '/bwc';
-	if ( wp_mkdir_p( $pathupload ) && ! file_exists( trailingslashit( $pathupload ) . '.htaccess' ) ) {
-		$pdf_handle = fopen( trailingslashit( $pathupload ) . '.htaccess', 'w' );
-		if ( $pdf_handle ) {
-			fwrite( $pdf_handle, 'allow from all' );
-			fclose( $pdf_handle );
-		}
-	}
-	$dompdf = new Dompdf();
-    $contxt = stream_context_create([ 
-      'ssl' => [ 
-          'verify_peer' => FALSE, 
-          'verify_peer_name' => FALSE,
-          'allow_self_signed'=> TRUE 
-      ] 
-    ]);
 
-    $dompdf->setHttpContext($contxt);
-	$dompdf->setPaper( 'A4', 'portrait' );
-	$dompdf->set_option('isFontSubsettingEnabled', true);
-    $dompdf->set_option('isRemoteEnabled', TRUE);
-    $dompdf->set_option('isHtml5ParserEnabled', true);
-	$dompdf->loadHtml( $body, get_bloginfo( 'charset' ) );
-	$dompdf->render();
-	$filepath = $pathupload . '/' . $filename;
-	file_put_contents( $filepath, $dompdf->output() );
-	return $filepath;
-}
