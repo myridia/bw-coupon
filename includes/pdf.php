@@ -56,42 +56,35 @@ function bwc_add_tinymce_plugin( $plugin_array )
 add_action( 'rest_api_init', 'bwc_register_route' );
 function bwc_register_route()
 {
-  register_rest_route( 'bwc/foo', '/bar',[
-      'methods' => 'GET',
-      'callback' => 'bwc_get_foo',
-      'permission_callback' => '__return_true' 
-  ]);
-
   register_rest_route( 'bwc/v1', '/pdf/(?P<id>\d+)',[
       'methods' => 'GET',
       'callback' => 'bwc_get_pdf',
-      'permission_callback' => '__return_true' 
+      'permission_callback' => 'bwc_rest_permission'
   ]);
   register_rest_route( 'bwc/v1', '/send_pdf/(?P<id>\d+)',[
       'methods' => 'GET',
       'callback' => 'bwc_send_pdf',
-      'permission_callback' => '__return_true' 
+      'permission_callback' => 'bwc_rest_permission'
   ]);
   register_rest_route( 'bwc/v1', '/pdf',[
       'methods' => 'POST',
       'callback' => 'bwc_post_pdf',
-      'permission_callback' => '__return_true' 
+      'permission_callback' => 'bwc_rest_permission'
   ]);
 }
 
-function bwc_get_foo()
+function bwc_rest_permission()
 {
-  $data = ['foo'=>'test'];
-  return rest_ensure_response( $data );
+  return current_user_can( 'manage_woocommerce' );
 }
 
 function bwc_send_pdf($req)
 {
   // http://127.0.0.1/wp-json/bwc/v1/send_pdf/3651
   load_plugin_textdomain( 'bw-coupon', false, 'bw-coupon/languages' );  
-  global $wpdb;
-  $coupon_id = $req['id'];
-  $mailto = is_email($req['email']) ? $req['email'] : FALSE;
+  $coupon_id = absint( $req['id'] );
+  $email = isset( $req['email'] ) ? sanitize_email( $req['email'] ) : '';
+  $mailto = is_email( $email ) ? $email : FALSE;
 
   $r = bwc_send_email($coupon_id,$mailto);
   if( $r ):
@@ -107,7 +100,8 @@ function bwc_send_pdf($req)
 function bwc_post_pdf( $req )
 {
   $p = $req->get_params();
-  $html = decorate_html($p['id']);
+  $html = isset( $p['id'] ) ? wp_kses_post( $p['id'] ) : '';
+  $html = decorate_html($html);
   $pdf = bwc_html2pdf($html);
 //  return rest_ensure_response( $pdf );
   $data = ['pdf'=>base64_encode($pdf)];
@@ -117,7 +111,7 @@ function bwc_post_pdf( $req )
 
 function bwc_get_pdf($req)
 {
-  $coupon_id = $req['id'];
+  $coupon_id = absint( $req['id'] );
   $pdf = bwc_create_pdf($coupon_id);
   $data = ['pdf'=>base64_encode($pdf)];
   return rest_ensure_response( $data );
@@ -126,9 +120,22 @@ function bwc_get_pdf($req)
 function bwc_create_pdf($coupon_id)
 {
   global $wpdb;
-  $row  = $wpdb->get_row( "SELECT `dompdf` FROM `{$wpdb->prefix}bwc` WHERE `id_coupon` = '{$coupon_id}' " );
-  $html = decorate_html($row->dompdf);
+  $coupon_id = absint( $coupon_id );
+  $upload_dir = wp_upload_dir();
+  $dir = trailingslashit( $upload_dir['basedir'] ) . 'bwc';
+  $file = $dir . '/coupon-' . $coupon_id . '.pdf';
+  if ( $coupon_id && file_exists( $file ) ) {
+    return file_get_contents( $file );
+  }
+  $row  = $wpdb->get_row( $wpdb->prepare( "SELECT `dompdf` FROM `{$wpdb->prefix}bwc` WHERE `id_coupon` = %d", $coupon_id ) );
+  $html = decorate_html( $row ? $row->dompdf : '' );
   $pdf  = bwc_html2pdf($html);
+  if ( $coupon_id && $pdf && wp_mkdir_p( $dir ) ) {
+    if ( ! file_exists( trailingslashit( $dir ) . '.htaccess' ) ) {
+      file_put_contents( trailingslashit( $dir ) . '.htaccess', "deny from all\n" );
+    }
+    file_put_contents( $file, $pdf );
+  }
   return $pdf;
 }
 
@@ -185,6 +192,7 @@ function bwc_html2pdf($html) //enter html and getout the dom2pdf string
 
   $dompdf->set_option('isRemoteEnabled', TRUE);
   $dompdf->set_option('isHtml5ParserEnabled', TRUE);
+  $dompdf->set_option('isPhpEnabled', FALSE);
   $dompdf->setHttpContext($contxt);
   $dompdf->setPaper(array(0,0,590,841.89));
   $dompdf->loadHtml($html); 

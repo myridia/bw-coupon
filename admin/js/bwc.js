@@ -128,6 +128,9 @@ async function aget_api(url)
     let xhr = new XMLHttpRequest();
     xhr.open("GET", url,true);
     xhr.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
+    if (typeof bwcRest !== 'undefined' && bwcRest.nonce) {
+      xhr.setRequestHeader("X-WP-Nonce", bwcRest.nonce);
+    }
     xhr.onload = function() {
      return resolve(xhr.responseText);
     };
@@ -145,6 +148,9 @@ async function apost_api(url,data)
     let xhr = new XMLHttpRequest();
     xhr.open("POST", url);
     xhr.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
+    if (typeof bwcRest !== 'undefined' && bwcRest.nonce) {
+      xhr.setRequestHeader("X-WP-Nonce", bwcRest.nonce);
+    }
     xhr.onload = () => resolve(xhr.responseText);
     xhr.onerror = () => reject(xhr.statusText);
     xhr.send(data);

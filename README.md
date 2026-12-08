@@ -37,7 +37,9 @@ Configure under **WooCommerce → BWC Settings** (subject, message, CC, BCC, tes
 - `[order_id]`
 - `[order_date]`
 
-## REST routes
+## REST routes (admin)
+
+Used by the admin preview/send buttons (requires a logged-in user with `manage_woocommerce` and a WP REST nonce):
 
 - `GET /wp-json/bwc/v1/pdf/{id}` (or `?rest_route=/bwc/v1/pdf/{id}`) — returns coupon PDF (base64 JSON)
 - `GET /wp-json/bwc/v1/send_pdf/{id}?email=...` — sends coupon PDF

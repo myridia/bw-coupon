@@ -75,6 +75,9 @@ add_action( 'admin_enqueue_scripts', 'bwc_scripts' );
 function bwc_scripts()
 {
   wp_enqueue_script( "BWC_scripts", BWC_URL . 'admin/js/bwc.js', [], false, true );
+  wp_localize_script( 'BWC_scripts', 'bwcRest', [
+    'nonce' => wp_create_nonce( 'wp_rest' ),
+  ] );
 }
 
 
