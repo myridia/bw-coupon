@@ -11,11 +11,19 @@
 ?>
 
 <?php
+if ( ! current_user_can( 'manage_woocommerce' ) ):
+  wp_die( esc_html__( 'You do not have permission to access this page.', 'bw-coupon' ) );
+endif;
+
 if ( ! empty( $_GET['coupon_id'] ) ):
-  $coupon_id =  sanitize_text_field($_GET['coupon_id']);
+  $coupon_id = absint( $_GET['coupon_id'] );
+  $nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+  if ( ! wp_verify_nonce( $nonce, 'bwc_send_coupon_' . $coupon_id ) ):
+    wp_die( esc_html__( 'Invalid request.', 'bw-coupon' ) );
+  endif;
   $r = bwc_send_email($coupon_id);
   if($r):
-      echo __('Successfully Send Coupon PDF','bw-coupon') . ' ' . $coupon_id;
+      echo esc_html__( 'Successfully Send Coupon PDF','bw-coupon' ) . ' ' . esc_html( (string) $coupon_id );
   endif;
 
 else:

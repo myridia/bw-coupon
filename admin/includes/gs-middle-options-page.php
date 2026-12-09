@@ -8,16 +8,16 @@
  * @package     BWC/Options Admin Page Settings
  */
 
-if ( ! empty( $_POST['submit'] ) ):
-  /* Santitize */
-  $bwc_send           = isset( $_POST['bwc_send'] )          ? sanitize_text_field( $_POST['bwc_send'] )    : null;
-  $bwc_subject        = isset( $_POST['bwc_subject'] )       ? sanitize_text_field( $_POST['bwc_subject'] ) : null ;
-  $bwc_email_message  = isset( $_POST['bwc_email_message'] ) ? wp_kses_post( $_POST['bwc_email_message'] )  : null ;
-  $bwc_cc_mail        = isset( $_POST['bwc_cc_mail'] )       ? sanitize_text_field( $_POST['bwc_cc_mail'] ) : null ;
-  $bwc_bcc_mail       = isset( $_POST['bwc_bcc_mail'] )      ? sanitize_text_field( $_POST['bwc_bcc_mail'] ) : null ;
+if ( ( ! empty( $_POST['submit'] ) || ! empty( $_POST['send_test_email'] ) ) && current_user_can( 'manage_woocommerce' ) ):
+  check_admin_referer( 'bwc_save_settings' );
 
+  $bwc_send           = isset( $_POST['bwc_send'] )          ? sanitize_text_field( wp_unslash( $_POST['bwc_send'] ) )    : null;
+  $bwc_subject        = isset( $_POST['bwc_subject'] )       ? sanitize_text_field( wp_unslash( $_POST['bwc_subject'] ) ) : null ;
+  $bwc_email_message  = isset( $_POST['bwc_email_message'] ) ? wp_kses_post( wp_unslash( $_POST['bwc_email_message'] ) )  : null ;
+  $bwc_cc_mail        = isset( $_POST['bwc_cc_mail'] )       ? sanitize_text_field( wp_unslash( $_POST['bwc_cc_mail'] ) ) : null ;
+  $bwc_bcc_mail       = isset( $_POST['bwc_bcc_mail'] )      ? sanitize_text_field( wp_unslash( $_POST['bwc_bcc_mail'] ) ) : null ;
+  $test_mail          = isset( $_POST['test_mail'] )         ? sanitize_email( wp_unslash( $_POST['test_mail'] ) ) : null ;
 
-  /* Validate */
   if($bwc_subject && $bwc_email_message ):
     update_option( 'bwc_send', $bwc_send );
     update_option( 'bwc_subject', $bwc_subject );
@@ -27,62 +27,27 @@ if ( ! empty( $_POST['submit'] ) ):
 
     print '<div class="message">';
     print '<div class="updated inline updated"><p><strong>';
-    print __( 'Your settings have been saved.','bw-coupon' );
-    print '</strong></p>';
-    print '</div>';
-  else:
-    print '<div class="message">';
-    print '<div class="updated inline updated"><p><strong>';
-    print __( 'Missing input!','bw-coupon' );
-    print '</strong></p>';
-    print '</div>';
-  endif;
-endif;
-
-
-if ( ! empty( $_POST['send_test_email'] ) ):
-
-  /* Santitize */
-  $bwc_send           = isset( $_POST['bwc_send'] )          ? sanitize_text_field( $_POST['bwc_send'] )    : null;
-  $bwc_subject        = isset( $_POST['bwc_subject'] )       ? sanitize_text_field( $_POST['bwc_subject'] ) : null ;
-  $bwc_email_message  = isset( $_POST['bwc_email_message'] ) ? wp_kses_post( $_POST['bwc_email_message'] )  : null ;
-  $test_mail       = isset( $_POST['test_mail'] )      ? sanitize_text_field( $_POST['test_mail'] ) : null ;
-  $bwc_cc_mail        = isset( $_POST['bwc_cc_mail'] )       ? sanitize_text_field( $_POST['bwc_cc_mail'] ) : null ;
-  $bwc_bcc_mail       = isset( $_POST['bwc_bcc_mail'] )      ? sanitize_text_field( $_POST['bwc_bcc_mail'] ) : null ;
-
-
-  /* Validate */
-  if($bwc_subject && $bwc_email_message ):
-    update_option( 'bwc_send', $bwc_send );
-    update_option( 'bwc_subject', $bwc_subject );
-    update_option( 'bwc_email_message', $bwc_email_message );
-    update_option( 'bwc_cc_mail', $bwc_cc_mail );
-    update_option( 'bwc_bcc_mail', $bwc_bcc_mail );
-
-
-    print '<div class="message">';
-    print '<div class="updated inline updated"><p><strong>';
-    print __( 'Your settings have been saved.','bw-coupon' );
+    print esc_html__( 'Your settings have been saved.','bw-coupon' );
     print '</strong></p>';
     print '</div>';
 
-    $r = bwc_send_test_email($test_mail);
-
-    if($r):
-      $send_email = __( 'Test Email has been send to ','bw-coupon' ) . $test_mail ;
-    else:
-      $send_email = __( 'Test Email failed to send','bw-coupon' ) ;
+    if ( ! empty( $_POST['send_test_email'] ) ):
+      $r = $test_mail ? bwc_send_test_email($test_mail) : false;
+      if($r):
+        $send_email = esc_html__( 'Test Email has been send to ','bw-coupon' ) . esc_html( $test_mail ) ;
+      else:
+        $send_email = esc_html__( 'Test Email failed to send','bw-coupon' ) ;
+      endif;
+      print '<div class="message">';
+      print '<div class="updated inline updated"><p><strong>';
+      echo $send_email;
+      print '</strong></p>';
+      print '</div>';
     endif;
-
-    print '<div class="message">';
-    print '<div class="updated inline updated"><p><strong>';
-    echo $send_email;
-    print '</strong></p>';
-    print '</div>';
   else:
     print '<div class="message">';
     print '<div class="updated inline updated"><p><strong>';
-    print __( 'Missing input!','bw-coupon' );
+    print esc_html__( 'Missing input!','bw-coupon' );
     print '</strong></p>';
     print '</div>';
   endif;
@@ -113,10 +78,11 @@ $settings_tinymce = [
 ?>
 
 <div class="container">
-	<form name="bwc_form" method="post" action="<?php echo str_replace( '%7E', '~', $_SERVER['REQUEST_URI'] ); ?>">
+	<form name="bwc_form" method="post" action="">
+		<?php wp_nonce_field( 'bwc_save_settings' ); ?>
 		<div class="wgc-box basic-information">
 			<div class="header medium">
-				<span class="step">1 - </span><div class="title"><?php echo  __( 'Basic configuration:', "bw-coupon" ); ?>:</div>
+				<span class="step">1 - </span><div class="title"><?php echo  esc_html__( 'Basic configuration:', "bw-coupon" ); ?>:</div>
 			</div>
 			<div class="wgc-box-body">
 				<table class="form-table">
